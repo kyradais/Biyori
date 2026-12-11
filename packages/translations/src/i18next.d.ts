@@ -803,6 +803,7 @@ declare module "i18next" {
 					posters: string;
 					filter: string;
 					sort: string;
+					onDisk: string;
 					facet: {
 						label: string;
 						all: string;

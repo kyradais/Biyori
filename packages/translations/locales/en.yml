@@ -737,6 +737,7 @@ list:
   posters: Posters
   filter: Filter
   sort: Sort
+  onDisk: On disk
   facet:
     label: Status
     all: All

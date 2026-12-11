@@ -9,6 +9,7 @@ import { TRPCError } from "@trpc/server";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { shell } from "electron";
 import { folderDisplayName, normalizeFolderPath } from "../../lib/folder-path";
+import { isLibrarySeriesFolder, rebuildScannedAnimeFolders, resolveScannedAnimeFolders, rootSeriesFolders } from "../../lib/library-folders";
 import { classifyRootFolders, dropIgnoredHits, type LibrarySummary, type RootFolderAnimeInfo, type RootFolders, summarizeLibraryFolders } from "../../lib/library-summary";
 import { EPISODE_SCAN_STATUSES, episodeInAirWindow, isMissingAiredEpisode, nextListEpisode } from "../../shared/episode-window";
 import { completeActivity, pushNotice, upsertActivity } from "../activity";
@@ -78,7 +79,7 @@ function filesUnderAnyRootSql(roots: string[]) {
 	);
 }
 
-function applyScanHits(database: DatabaseClient, scannedRoots: string[], hits: ScanHit[]): void {
+function applyScanHits(database: DatabaseClient, scannedRoots: string[], hits: ScanHit[], rebuildFolders = false): void {
 	const matched = hits.filter((hit) => hit.animeId > 0);
 	const before = totalChanges(database);
 	let scratch = 0;
@@ -125,21 +126,27 @@ function applyScanHits(database: DatabaseClient, scannedRoots: string[], hits: S
 				.where(sql`(${filesUnderAnyRootSql(scannedRoots)}) and ${episodeFile.path} not in (select path from scan_keep)`)
 				.run();
 		}
-		const assignedFolder = new Set<number>();
-		for (const hit of matched) {
-			if (assignedFolder.has(hit.animeId)) {
-				continue;
+		const animeIds = [...new Set(matched.map((hit) => hit.animeId))];
+		if (rebuildFolders || animeIds.length > 0) {
+			const currentFolders = rebuildFolders
+				? tx.select({ id: anime.id, folder: anime.folder }).from(anime).all()
+				: tx.select({ id: anime.id, folder: anime.folder }).from(anime).where(inArray(anime.id, animeIds)).all();
+			const updates = rebuildFolders
+				? rebuildScannedAnimeFolders(matched, currentFolders, scannedRoots, existsSync)
+				: resolveScannedAnimeFolders(matched, currentFolders, libraryRoots(), existsSync);
+			const currentByAnime = new Map(currentFolders.map((row) => [row.id, row.folder]));
+			for (const update of updates) {
+				const previousFolder = currentByAnime.get(update.animeId) ?? "";
+				if (previousFolder === update.folder || samePath(previousFolder, update.folder)) {
+					continue;
+				}
+				tx.update(anime).set({ folder: update.folder }).where(eq(anime.id, update.animeId)).run();
+				if (previousFolder) {
+					tx.delete(episodeFile)
+						.where(and(eq(episodeFile.animeId, update.animeId), filesUnderRootSql(previousFolder)))
+						.run();
+				}
 			}
-			const parent = seriesFolderFromFile(hit.path);
-			if (!parent) {
-				assignedFolder.add(hit.animeId);
-				continue;
-			}
-			tx.update(anime)
-				.set({ folder: parent })
-				.where(and(eq(anime.id, hit.animeId), eq(anime.folder, "")))
-				.run();
-			assignedFolder.add(hit.animeId);
 		}
 	});
 	invalidateCandidateCache();
@@ -245,7 +252,7 @@ function pruneGone(database: DatabaseClient, gone: string[]): void {
 }
 
 export async function scanLibrary(database: DatabaseClient = requiredDb()): Promise<{ files: number; matched: number }> {
-	return enqueueScan(() => runScan(database, libraryRoots(), "full"));
+	return enqueueScan(() => runScan(database, libraryRoots(), "full", true));
 }
 
 export async function scanLibraryPaths(database: DatabaseClient, roots: string[]): Promise<{ files: number; matched: number }> {
@@ -273,9 +280,9 @@ function setIgnoredFolders(paths: string[]): void {
 	patchAppSettings({ ignoredFolders: paths.map((path) => ({ path })) });
 }
 
-/** Series folders are direct children of a library root; anything else is rejected before touching the db. */
+/** Anime folders must be descendants of a library root; anything else is rejected before touching the db. */
 function isSeriesFolder(folder: string): boolean {
-	return libraryRoots().some((root) => samePath(dirname(folder), root) && !samePath(folder, root));
+	return isLibrarySeriesFolder(folder, libraryRoots());
 }
 
 function requireSeriesFolder(path: string): string {
@@ -399,7 +406,7 @@ export async function listRootFolders(database: DatabaseClient, rootInput: strin
 		return { ...base, missing: true, folders: [] };
 	}
 	const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
-	const subdirs = entries.filter((entry) => entry.isDirectory()).map((entry) => join(root, entry.name));
+	const directFolders = entries.filter((entry) => entry.isDirectory()).map((entry) => join(root, entry.name));
 	const [files, animeFolders] = await Promise.all([
 		database
 			.select({ path: episodeFile.path, animeId: episodeFile.animeId, episode: episodeFile.episode, size: episodeFile.size })
@@ -407,6 +414,12 @@ export async function listRootFolders(database: DatabaseClient, rootInput: strin
 			.where(filesUnderRootSql(root)),
 		database.select({ id: anime.id, folder: anime.folder }).from(anime).where(ne(anime.folder, "")),
 	]);
+	const subdirs = rootSeriesFolders(
+		root,
+		directFolders,
+		animeFolders.filter((row) => existsSync(row.folder)),
+		ignoredFolderPaths(),
+	);
 	const ids = [...new Set([...files.map((file) => file.animeId), ...animeFolders.map((row) => row.id)])];
 	const language = loadAppSettings().titleLanguage;
 	const rows =
@@ -530,7 +543,7 @@ function announceContinueEpisodes(database: DatabaseClient, hits: ScanHit[]): vo
 	}
 }
 
-async function runScan(database: DatabaseClient, roots: string[], kind: "full" | "quick" | "watch"): Promise<{ files: number; matched: number }> {
+async function runScan(database: DatabaseClient, roots: string[], kind: "full" | "quick" | "watch", rebuildFolders = false): Promise<{ files: number; matched: number }> {
 	const existing = roots.filter((root) => existsSync(root));
 	if (existing.length === 0) {
 		return { files: 0, matched: 0 };
@@ -562,7 +575,7 @@ async function runScan(database: DatabaseClient, roots: string[], kind: "full" |
 		if (kind === "watch") {
 			announceContinueEpisodes(database, hits);
 		}
-		applyScanHits(database, result.scannedRoots, hits);
+		applyScanHits(database, result.scannedRoots, hits, rebuildFolders);
 		if (kind !== "watch") {
 			const detail = t("main.library.scanBody", { count: result.files, hits: hits.length });
 			const title = t("main.library.scanSummary", { detail });

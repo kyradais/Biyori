@@ -3,7 +3,7 @@ import { t, useTranslation } from "@biyori/translations/react";
 import { getRouteApi } from "@tanstack/react-router";
 import { type ColumnDef, flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel, type SortingState, useReactTable } from "@tanstack/react-table";
 import type { inferRouterOutputs } from "@trpc/server";
-import { ArrowUpDownIcon, CircleAlertIcon, FilterIcon, LayoutGridIcon, ListIcon, PlayIcon, Rows3Icon } from "lucide-react";
+import { ArrowUpDownIcon, CircleAlertIcon, FilterIcon, HardDriveIcon, LayoutGridIcon, ListIcon, PlayIcon, Rows3Icon } from "lucide-react";
 import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { AiringStatusMark } from "@/components/app/anime/airing-status";
 import { desktopRpc } from "@/desktop-rpc";
@@ -54,7 +54,7 @@ const route = getRouteApi("/app/anime-list");
 
 const FACETS = ["all", "airing", "next", "behind"] as const;
 type Facet = (typeof FACETS)[number];
-type ListGlobalFilter = { text: string; facet: Facet };
+type ListGlobalFilter = { text: string; facet: Facet; availableOnDisk: boolean };
 
 const SORT_OPTIONS = [
 	{ id: "lastUpdated", desc: true, label: () => t("list.lastUpdated") },
@@ -62,6 +62,7 @@ const SORT_OPTIONS = [
 	{ id: "progress", desc: true, label: () => t("list.progress") },
 	{ id: "score", desc: true, label: () => t("list.score") },
 	{ id: "airingDate", desc: false, label: () => t("list.airingDate") },
+	{ id: "season", desc: true, label: () => t("list.season") },
 ] as const;
 const SORT_KEY = "anime-list-sort";
 const DEFAULT_SORT: SortingState = [{ id: "lastUpdated", desc: true }];
@@ -69,6 +70,9 @@ const DEFAULT_SORT: SortingState = [{ id: "lastUpdated", desc: true }];
 function readStoredSort(): SortingState {
 	try {
 		const stored = JSON.parse(sessionStorage.getItem(SORT_KEY) ?? "null");
+		if (stored?.[0]?.id === "season" && stored[0].desc === false) {
+			return [{ id: "season", desc: true }];
+		}
 		const known = SORT_OPTIONS.some((option) => option.id === stored?.[0]?.id && option.desc === stored[0].desc);
 		return known ? stored : DEFAULT_SORT;
 	} catch {
@@ -324,10 +328,14 @@ export function AnimeListView({
 	const listFilter = useListFilterText();
 	const { t } = useTranslation();
 	const facet: Facet = route.useSearch({ select: (search) => search.facet }) ?? "all";
+	const [availableOnDisk, setAvailableOnDisk] = useState(false);
 	const navigate = route.useNavigate();
 	const clauseProps = useListClauses();
 	// must be referentially stable: a new object each render re-runs filtering, whose auto page reset re-renders again (freeze)
-	const globalFilter = useMemo<ListGlobalFilter | undefined>(() => (listFilter.trim() || facet !== "all" ? { text: listFilter, facet } : undefined), [listFilter, facet]);
+	const globalFilter = useMemo<ListGlobalFilter | undefined>(
+		() => (listFilter.trim() || facet !== "all" || availableOnDisk ? { text: listFilter, facet, availableOnDisk } : undefined),
+		[listFilter, facet, availableOnDisk],
+	);
 	const searching = listFilter.trim().length > 0;
 	const onSearchTab = tab === ANIME_LIST_SEARCH_TAB;
 	const groupedSearch = searching && onSearchTab;
@@ -377,7 +385,8 @@ export function AnimeListView({
 		getFilteredRowModel: getFilteredRowModel(),
 		getSortedRowModel: getSortedRowModel(),
 		getRowId: (row) => String(row.id),
-		globalFilterFn: (row, _columnId, filterValue: ListGlobalFilter) => matchesFacet(row.original, filterValue.facet) && animeMatchesListFilter(row.original, filterValue.text),
+		globalFilterFn: (row, _columnId, filterValue: ListGlobalFilter) =>
+			matchesFacet(row.original, filterValue.facet) && animeMatchesListFilter(row.original, filterValue.text, filterValue.availableOnDisk),
 		onSortingChange: (updater) => {
 			const next = typeof updater === "function" ? updater(sorting) : updater;
 			sessionStorage.setItem(SORT_KEY, JSON.stringify(next));
@@ -598,6 +607,15 @@ export function AnimeListView({
 						</DropdownMenuRadioGroup>
 					</DropdownMenuContent>
 				</DropdownMenu>
+				<Button
+					type='button'
+					variant={availableOnDisk ? "secondary" : "ghost"}
+					aria-label={t("list.onDisk")}
+					aria-pressed={availableOnDisk}
+					onClick={() => setAvailableOnDisk((current) => !current)}>
+					<HardDriveIcon data-icon='inline-start' />
+					{t("list.onDisk")}
+				</Button>
 				<AnimeListViewToggle value={viewAs} onValueChange={setViewAs} />
 			</div>
 			<ListClauseChips />

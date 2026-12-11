@@ -3,12 +3,14 @@ title: Library
 description: Scan local folders and match anime files to AniList series in Biyori.
 ---
 
-Add folders under **Settings -> Library**. Biyori scans those paths, uses Hana (native worker/core) to parse filenames, and matches files to AniList series.
+Add library root folders under **Settings -> Library**. Biyori scans each root recursively, uses Hana (native worker/core) to parse filenames, and matches files to AniList series in child directories. Detected anime folders are shown in the Library view; you do not need to add each child directory as another library root.
 
 ## Folders
 
 - Use the folder picker on each row. Remove a folder with the trash button on that row (not a context menu).
 - Recreate missing paths before expecting matches.
+- If a library moves, add its new location as a root and run a full scan. Matched anime folders are updated to the new location, and stale indexed episode paths are removed.
+- To rebuild every anime's folder assignment from the current scan results, choose **Scan library folders** in **Services** or use the folder-search button beside Synchronize. Anime with no matching files are left without a folder.
 
 ## Recognition
 

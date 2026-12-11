@@ -134,6 +134,14 @@ export function TopMenuBar() {
 					<MenubarTrigger>{t("shell.services")}</MenubarTrigger>
 					<MenubarContent>
 						<MenubarItem
+							disabled={scanAll.isPending}
+							onClick={() => {
+								void scanAll.mutateAsync();
+							}}>
+							{t("shell.scanLibraryFolders")}
+						</MenubarItem>
+						<MenubarSeparator />
+						<MenubarItem
 							disabled={syncRunning || sync.isPending}
 							onClick={() => {
 								void sync.mutateAsync();

@@ -13,6 +13,7 @@ export type ListFilterRow = {
 	notes?: string;
 	type?: string;
 	season?: string;
+	libraryEpisodes?: readonly number[] | null;
 	id?: number | null;
 	episodes?: number;
 	score?: number | null;
@@ -289,7 +290,10 @@ function seasonYear(row: ListFilterRow): number {
  * Numeric fields support = >= > <= < (e.g. score:>=80, eps:>12, year:2024).
  * genre/tags values: comma AND, pipe OR.
  */
-export function animeMatchesListFilter(row: ListFilterRow, rawFilter: string | null | undefined): boolean {
+export function animeMatchesListFilter(row: ListFilterRow, rawFilter: string | null | undefined, availableOnDisk = false): boolean {
+	if (availableOnDisk && !row.libraryEpisodes?.length) {
+		return false;
+	}
 	const text = (rawFilter ?? "").trim();
 	if (!text) {
 		return true;

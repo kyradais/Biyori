@@ -332,6 +332,35 @@ mod tests {
 	}
 
 	#[test]
+	fn scan_finds_anime_in_nested_child_directories() {
+		let root = temp_root("nested");
+		let dir = root.join("Collections").join("Frieren").join("Season 1");
+		let file = write_video(&dir, "Frieren - 03 [1080p].mkv", 64);
+		let result = scan_library(
+			ScanInput {
+				roots: vec![root.to_string_lossy().to_string()],
+				threshold: 1,
+				relations: None,
+				candidates: vec![Candidate {
+					id: 31,
+					names: vec!["frieren".into()],
+					episodes: 12,
+					folder: None,
+					series_season: None,
+				}],
+			},
+			|_| {},
+		);
+
+		assert_eq!(result.files, 1);
+		assert_eq!(result.hits.len(), 1);
+		assert_eq!(Path::new(&result.hits[0].path), file);
+		assert_eq!(result.hits[0].anime_id, 31);
+		assert_eq!(result.hits[0].episode, 3);
+		let _ = fs::remove_dir_all(root);
+	}
+
+	#[test]
 	fn find_episode_returns_matching_file() {
 		let folder = temp_root("ep");
 		write_video(&folder, "04.mkv", 32);

@@ -51,6 +51,13 @@ describe("animeMatchesListFilter", () => {
 		expect(animeMatchesListFilter({ title: "Re:Zero" }, "rezero")).toBe(true);
 		expect(animeMatchesListFilter({ title: "foo baz" }, "foo:bar")).toBe(false);
 	});
+
+	test("on-disk filter composes with text search", () => {
+		expect(animeMatchesListFilter({ ...row, libraryEpisodes: [1] }, "frieren", true)).toBe(true);
+		expect(animeMatchesListFilter({ ...row, libraryEpisodes: [] }, "frieren", true)).toBe(false);
+		expect(animeMatchesListFilter({ ...row, libraryEpisodes: [] }, "frieren")).toBe(true);
+		expect(animeMatchesListFilter({ ...row, libraryEpisodes: [1] }, "rezero", true)).toBe(false);
+	});
 });
 
 describe("parseFilterQuery / serializeFilterQuery", () => {

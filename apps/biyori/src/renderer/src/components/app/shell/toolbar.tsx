@@ -1,6 +1,6 @@
 import { useTranslation } from "@biyori/translations/react";
 import { useNavigate } from "@tanstack/react-router";
-import { ExternalLinkIcon, InfoIcon, LogOutIcon, RefreshCwIcon, SettingsIcon } from "lucide-react";
+import { ExternalLinkIcon, FolderSearchIcon, InfoIcon, LogOutIcon, RefreshCwIcon, SettingsIcon } from "lucide-react";
 import { useState } from "react";
 import { desktopRpc } from "@/desktop-rpc";
 import { profileInitials } from "@/lib/profile-initials";
@@ -219,11 +219,29 @@ export function AppToolbar() {
 	const { t } = useTranslation();
 	const syncStatus = trpc.anilist.syncStatus.useQuery();
 	const sync = trpc.anilist.sync.useMutation();
+	const scanAll = trpc.library.scanAll.useMutation();
 	const syncRunning = syncStatus.data?.phase === "running";
 
 	return (
 		<TooltipProvider delay={400}>
 			<div className='app-region-no-drag flex h-full shrink-0 items-stretch' style={{ height: `${APP_TOOLBAR_HEIGHT}px` }}>
+				<Tooltip>
+					<TooltipTrigger
+						render={
+							<Button
+								variant='ghost'
+								aria-label={t("shell.scanLibraryFolders")}
+								className={titleButtonClass}
+								loading={scanAll.isPending}
+								onClick={() => {
+									void scanAll.mutateAsync();
+								}}
+							/>
+						}>
+						<FolderSearchIcon />
+					</TooltipTrigger>
+					<TooltipContent>{t("shell.scanLibraryFolders")}</TooltipContent>
+				</Tooltip>
 				<Tooltip>
 					<TooltipTrigger
 						render={
