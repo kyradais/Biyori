@@ -96,7 +96,10 @@ continue unfinished work, and `complete` when the task is finished.
 ## Git and worktree state
 
 - Branch: dev-alter-1.
-- Changes are uncommitted; they include FEAT-003, FEAT-004, and FEAT-005.
+- Release commit: `5befd57` (`feat(library): auto-match episodes from manual references`).
+- Pushed to `origin/dev-alter-1`; annotated tag `v1.3.1` points to this commit.
+- Linux artifact: `apps/biyori/dist/Biyori-1.3.1-linux-x64.AppImage` (125 MB).
+- Worktree was clean after pushing the release.
 
 ## Next actions
 
