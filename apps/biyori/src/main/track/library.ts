@@ -11,6 +11,7 @@ import { shell } from "electron";
 import { folderDisplayName, normalizeFolderPath } from "../../lib/folder-path";
 import { isLibrarySeriesFolder, rebuildScannedAnimeFolders, resolveScannedAnimeFolders, rootSeriesFolders } from "../../lib/library-folders";
 import { classifyRootFolders, dropIgnoredHits, type LibrarySummary, type RootFolderAnimeInfo, type RootFolders, summarizeLibraryFolders } from "../../lib/library-summary";
+import { indexManualEpisode } from "../../lib/manual-episode";
 import { EPISODE_SCAN_STATUSES, episodeInAirWindow, isMissingAiredEpisode, nextListEpisode } from "../../shared/episode-window";
 import { completeActivity, pushNotice, upsertActivity } from "../activity";
 import { displayTitleFromRow } from "../anilist/map";
@@ -22,7 +23,7 @@ import { loadAppSettings, patchAppSettings } from "../settings";
 import { updateStep } from "../startup-status";
 import { continueReadyEpisodes } from "./continue-ready";
 import { hana, type LibraryWatchHandle, type ScanHit, type ScanProgress } from "./hana-client";
-import { invalidateCandidateCache, loadCandidates, toHanaCandidates } from "./match";
+import { invalidateCandidateCache, loadCandidates, toHanaCandidates, withManualTitleAliases } from "./match";
 import { refreshRelations, toHanaRelations } from "./relations";
 
 let db: DatabaseClient | null = null;
@@ -94,6 +95,7 @@ function applyScanHits(database: DatabaseClient, scannedRoots: string[], hits: S
 						episode: hit.episode,
 						path: hit.path,
 						size: hit.size,
+						manual: false,
 						createdAt: new Date().toISOString(),
 					})),
 				)
@@ -104,7 +106,7 @@ function applyScanHits(database: DatabaseClient, scannedRoots: string[], hits: S
 						episode: sql`excluded.episode`,
 						size: sql`excluded.size`,
 					},
-					setWhere: sql`${episodeFile.animeId} is not excluded.anime_id or ${episodeFile.episode} is not excluded.episode or ${episodeFile.size} is not excluded.size`,
+					setWhere: sql`${episodeFile.manual} = 0 and (${episodeFile.animeId} is not excluded.anime_id or ${episodeFile.episode} is not excluded.episode or ${episodeFile.size} is not excluded.size)`,
 				})
 				.run();
 		}
@@ -122,8 +124,20 @@ function applyScanHits(database: DatabaseClient, scannedRoots: string[], hits: S
 				);
 			}
 			scratch += totalChanges(database) - scratchBefore;
+			const missingManualPaths = tx
+				.select({ path: episodeFile.path })
+				.from(episodeFile)
+				.where(and(eq(episodeFile.manual, true), filesUnderAnyRootSql(scannedRoots)))
+				.all()
+				.filter((file) => !existsSync(file.path))
+				.map((file) => file.path);
+			for (let index = 0; index < missingManualPaths.length; index += INSERT_CHUNK) {
+				tx.delete(episodeFile)
+					.where(inArray(episodeFile.path, missingManualPaths.slice(index, index + INSERT_CHUNK)))
+					.run();
+			}
 			tx.delete(episodeFile)
-				.where(sql`(${filesUnderAnyRootSql(scannedRoots)}) and ${episodeFile.path} not in (select path from scan_keep)`)
+				.where(sql`(${filesUnderAnyRootSql(scannedRoots)}) and ${episodeFile.manual} = 0 and ${episodeFile.path} not in (select path from scan_keep)`)
 				.run();
 		}
 		const animeIds = [...new Set(matched.map((hit) => hit.animeId))];
@@ -131,9 +145,18 @@ function applyScanHits(database: DatabaseClient, scannedRoots: string[], hits: S
 			const currentFolders = rebuildFolders
 				? tx.select({ id: anime.id, folder: anime.folder }).from(anime).all()
 				: tx.select({ id: anime.id, folder: anime.folder }).from(anime).where(inArray(anime.id, animeIds)).all();
+			const manualFolderHits =
+				rebuildFolders && scannedRoots.length > 0
+					? tx
+							.select({ animeId: episodeFile.animeId, path: episodeFile.path })
+							.from(episodeFile)
+							.where(and(eq(episodeFile.manual, true), filesUnderAnyRootSql(scannedRoots)))
+							.all()
+					: [];
+			const folderHits = [...matched, ...manualFolderHits];
 			const updates = rebuildFolders
-				? rebuildScannedAnimeFolders(matched, currentFolders, scannedRoots, existsSync)
-				: resolveScannedAnimeFolders(matched, currentFolders, libraryRoots(), existsSync);
+				? rebuildScannedAnimeFolders(folderHits, currentFolders, scannedRoots, existsSync)
+				: resolveScannedAnimeFolders(folderHits, currentFolders, libraryRoots(), existsSync);
 			const currentByAnime = new Map(currentFolders.map((row) => [row.id, row.folder]));
 			for (const update of updates) {
 				const previousFolder = currentByAnime.get(update.animeId) ?? "";
@@ -436,12 +459,24 @@ export async function listRootFolders(database: DatabaseClient, rootInput: strin
 	return { ...base, missing: false, folders: classifyRootFolders(subdirs, files, animeFolders, ignoredFolderPaths(), info) };
 }
 
-export async function scanAvailableEpisodes(database: DatabaseClient = requiredDb()): Promise<{ files: number; matched: number }> {
+export async function scanAvailableEpisodes(database: DatabaseClient = requiredDb(), animeId?: number): Promise<{ files: number; matched: number }> {
 	const folders = knownAnimeFolders(database);
 	if (folders.length > 0) {
-		return scanLibraryQuick(database);
+		return enqueueScan(() => runScan(database, folders, "quick", false, animeId));
 	}
-	return scanLibrary(database);
+	return enqueueScan(() => runScan(database, libraryRoots(), "full", true, animeId));
+}
+
+export async function matchManualEpisode(
+	database: DatabaseClient,
+	input: { animeId: number; episode: number; path: string },
+): Promise<{ ok: true; files: number; matched: number }> {
+	indexManualEpisode(database, input, libraryRoots());
+	invalidateCandidateCache();
+	notifyLibraryIndex();
+	const folder = await seriesFolder(database, input.animeId);
+	const result = await enqueueScan(() => runScan(database, [folder], "quick", false, input.animeId));
+	return { ok: true, ...result };
 }
 
 export function hasIndexedLibrary(database: DatabaseClient = requiredDb()): boolean {
@@ -496,6 +531,35 @@ function onScanProgress(kind: "full" | "quick", progress: ScanProgress): void {
 	}
 }
 
+async function addManualTitleAliases(database: DatabaseClient, roots: string[], candidates: Awaited<ReturnType<typeof loadCandidates>>): Promise<typeof candidates> {
+	const candidateFolders = new Map(candidates.map((candidate) => [candidate.id, candidate.folder]));
+	const references = database
+		.select({ animeId: episodeFile.animeId, path: episodeFile.path })
+		.from(episodeFile)
+		.where(eq(episodeFile.manual, true))
+		.all()
+		.filter((reference) => {
+			const folder = candidateFolders.get(reference.animeId);
+			return Boolean(folder && existsSync(reference.path) && pathUnderRoot(reference.path, folder) && roots.some((root) => pathUnderRoot(reference.path, root)));
+		});
+	if (references.length === 0) {
+		return candidates;
+	}
+
+	const parsedReferences = await hana.parseTogether({ inputs: references.map((reference) => reference.path) });
+	const aliases = parsedReferences.flatMap((parsed, index) => {
+		const reference = references[index];
+		if (!parsed || !reference) {
+			return [];
+		}
+		return [
+			{ animeId: reference.animeId, title: parsed.rawTitle },
+			{ animeId: reference.animeId, title: parsed.title },
+		];
+	});
+	return withManualTitleAliases(candidates, aliases);
+}
+
 function announceContinueEpisodes(database: DatabaseClient, hits: ScanHit[]): void {
 	const ids = [...new Set(hits.map((hit) => hit.animeId).filter((id) => id > 0))];
 	if (ids.length === 0) {
@@ -543,13 +607,19 @@ function announceContinueEpisodes(database: DatabaseClient, hits: ScanHit[]): vo
 	}
 }
 
-async function runScan(database: DatabaseClient, roots: string[], kind: "full" | "quick" | "watch", rebuildFolders = false): Promise<{ files: number; matched: number }> {
+async function runScan(
+	database: DatabaseClient,
+	roots: string[],
+	kind: "full" | "quick" | "watch",
+	rebuildFolders = false,
+	matchedAnimeId?: number,
+): Promise<{ files: number; matched: number }> {
 	const existing = roots.filter((root) => existsSync(root));
 	if (existing.length === 0) {
 		return { files: 0, matched: 0 };
 	}
 	const settings = loadAppSettings();
-	const candidates = await loadCandidates(database);
+	const candidates = await addManualTitleAliases(database, existing, await loadCandidates(database));
 	await refreshRelations(database, activeProvider().relationsColumn);
 	if (kind !== "watch") {
 		const title = kind === "quick" ? t("main.library.checkingKnownFolders") : t("main.library.scanningLibraryDots");
@@ -587,7 +657,10 @@ async function runScan(database: DatabaseClient, roots: string[], kind: "full" |
 				status: "ok",
 			});
 		}
-		return { files: result.files, matched: hits.length };
+		return {
+			files: result.files,
+			matched: matchedAnimeId === undefined ? hits.length : hits.filter((hit) => hit.animeId === matchedAnimeId).length,
+		};
 	} catch (error) {
 		if (kind !== "watch") {
 			const title = t("main.library.scanFailed");

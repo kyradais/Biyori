@@ -1249,6 +1249,16 @@ anime:
   searchTorrents: Search torrents
   edit: Edit...
   scanAvailable: Scan available episodes
+  matchEpisodes: Match episodes
+  manualMatch:
+    title: Match an episode file
+    description: Choose the episode number and video file for {{title}}. Biyori will use its parsed title as a reference and scan this folder for matching episodes.
+    episodeNumber: Episode number
+    selectFile: Match file
+    selectedFile: Selected file
+    noFileSelected: Select a video file
+    confirm: Index and scan folder
+    pickFailed: Could not open the file picker.
   playEpisode: Play episode
   noLocalEpisodes: No local episodes
   playNext: Play next episode (#{{episode}})

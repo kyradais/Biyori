@@ -51,6 +51,7 @@ import {
 	listEpisodes,
 	listRootFolders,
 	loadLibrarySummary,
+	matchManualEpisode,
 	playEpisode,
 	playNext,
 	playRandom,
@@ -624,8 +625,8 @@ export const appRouter = trpc.router({
 			});
 		}),
 		summary: trpc.procedure.query(async ({ ctx }) => loadLibrarySummary(ctx.db)),
-		scan: trpc.procedure.mutation(async ({ ctx }) => {
-			return scanAvailableEpisodes(ctx.db);
+		scan: trpc.procedure.input(z.object({ animeId: z.number().int().positive().optional() }).optional()).mutation(async ({ ctx, input }) => {
+			return scanAvailableEpisodes(ctx.db, input?.animeId);
 		}),
 		scanAll: trpc.procedure.mutation(async ({ ctx }) => {
 			return scanLibrary(ctx.db);
@@ -654,6 +655,9 @@ export const appRouter = trpc.router({
 		episodes: trpc.procedure.input(z.object({ animeId: z.number().int() })).query(async ({ ctx, input }) => {
 			return listEpisodes(ctx.db, input.animeId);
 		}),
+		matchEpisode: trpc.procedure
+			.input(z.object({ animeId: z.number().int().positive(), episode: z.number().int().positive(), path: z.string().min(1) }))
+			.mutation(({ ctx, input }) => matchManualEpisode(ctx.db, input)),
 		playEpisode: trpc.procedure.input(z.object({ animeId: z.number().int(), episode: z.number().int() })).mutation(async ({ ctx, input }) => {
 			return playEpisode(ctx.db, input.animeId, input.episode);
 		}),

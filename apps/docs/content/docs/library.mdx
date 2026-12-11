@@ -15,3 +15,7 @@ Add library root folders under **Settings -> Library**. Biyori scans each root r
 ## Recognition
 
 **Settings -> Recognition** controls how parsed titles map to list entries. After changing folders or rules, wait for a scan to finish before judging matches.
+
+## Manual episode matching
+
+Right-click an anime in the list and choose **Match episodes** to open the manual matcher. Enter the episode number, choose a video file from the anime's assigned folder, and confirm. Biyori uses the selected file's parsed title as a reference and immediately scans that anime folder for other episode files with matching names. The same reference is used during later scans while the manual file remains available. Files whose title or episode number cannot be parsed are left unmatched rather than guessed. **Scan available episodes** remains a separate action that only scans for automatically recognized files. Manual matching only updates the local episode index; it does not change the anime's list status or watched progress.

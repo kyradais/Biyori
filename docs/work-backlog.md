@@ -390,6 +390,197 @@ implemented, validated, reordered, and closed.
 
 - None.
 
+### FEAT-003 — Persist the anime list on-disk filter
+
+- Order: 7
+- Type: feature
+- Status: done
+- Depends on: none
+- Related to: FEAT-001
+- Reported by: user
+- Priority: medium
+- Coordinator: Azalea
+- Workers and write scopes: sequential
+- Worktree/branch: dev-alter-1
+- Parallelization: sequential by default
+
+#### Current behavior and requested outcome
+
+- Current/observed behavior: The On disk filter uses component-local state and can turn off when the anime list view remounts.
+- Expected/requested outcome: Keep the selected filter state across view changes and app restarts, until the user toggles it off.
+- Reproduction/conditions: Enable On disk, then navigate away/reopen the anime list or restart the app.
+
+#### Diagnosis or design
+
+- Root cause / design notes: `availableOnDisk` is initialized with `useState(false)`. Persist it as an app setting, following the existing anime-list view preference.
+
+#### Acceptance criteria
+
+- [x] On disk preference is stored in app settings and restored when the anime list view remounts or the app restarts.
+- [x] The user can turn the filter off again; its persisted preference updates accordingly.
+- [x] Existing users without the new setting default to the filter being off.
+
+#### Implementation checklist
+
+- [x] Confirm requested persistence scope and inspect existing app preference storage.
+- [x] Add a defaulted boolean setting and persist the toggle through the settings mutation.
+- [x] Add regression coverage for persisted value restoration and legacy default.
+- [x] Run applicable tests and checks; record exact commands and results.
+- [x] Review the final diff; no existing documentation directly covers the list toolbar.
+
+#### Files and implementation notes
+
+- `apps/biyori/src/lib/schemas/app-settings.ts`: App settings schema/default.
+- `apps/biyori/src/lib/schemas/app-settings.test.ts`: Stored-value and old-settings coverage.
+- `apps/biyori/src/renderer/src/components/anime-list-view.tsx`: Restore and update the preference.
+
+#### Verification results
+
+- `bun test apps/biyori/src/lib/schemas/app-settings.test.ts` -> 12 pass, 0 fail.
+- Scoped `bun biome check --write -- ...` and `bun biome check -- ...` on the three changed TypeScript files -> clean.
+- `bun biome check` -> passed; reports pre-existing diagnostics in untouched `apps/biyori/src/lib/library-summary.test.ts` and `apps/biyori/src/renderer/src/components/app/shared/data-table.tsx`.
+- `git diff --check` -> clean.
+- Typecheck not run per `.cursor/rules/biome-check.mdc`.
+
+#### Blockers
+
+- None.
+
+### FEAT-004 — Manually match an episode file from the anime context menu
+
+- Order: 8
+- Type: feature
+- Status: done
+- Depends on: none
+- Related to: BUG-003, BUG-004
+- Reported by: user
+- Priority: medium
+- Coordinator: Azalea
+- Workers and write scopes: sequential
+- Worktree/branch: dev-alter-1
+- Parallelization: sequential by default
+
+#### Current behavior and requested outcome
+
+- Current/observed behavior: The anime-list Scan available episodes action can complete without finding the desired episode, and manual matching is coupled to the scan result.
+- Expected/requested outcome: Keep Scan available episodes as a scan-only action. Add a separate Match episodes action directly beneath it in the anime context menu; it opens the manual matching dialog independently of any scan.
+- Reproduction/conditions: Right-click an anime with an assigned folder and choose Match episodes to manually index a video file.
+
+#### Diagnosis or design
+
+- Root cause / design notes: Manual matching was launched as a side effect of a successful zero-match scan. This made the manual action dependent on scan behavior. Expose the existing manual flow as an explicit context-menu action; retain main-process validation and persistence behavior.
+
+#### Acceptance criteria
+
+- [x] Scanning available episodes does not launch the manual match dialog.
+- [x] A separate Match episodes item directly below Scan available episodes opens the dialog without starting a scan.
+- [x] The dialog defaults episode number to 1, opens the file picker at the assigned anime folder, and shows the selected file path.
+- [x] Confirming a valid file indexes it for the selected anime and episode, and refreshes the local episode/list views.
+- [x] A later scan preserves a manually indexed file that still exists and remains unmatched automatically.
+- [x] Manual matching does not change anime list status, watched progress, or updated-today metadata.
+- [x] Invalid files and paths outside the assigned anime folder are rejected.
+
+#### Implementation checklist
+
+- [x] Record the request and inspect the scan, context-menu, file picker, and settings/status paths.
+- [x] Return target-anime match counts from the list's scan action.
+- [x] Add a manual marker to episode-file rows and preserve marked rows during stale scan cleanup.
+- [x] Add a manual episode index procedure with main-process path and file validation.
+- [x] Generate and verify the database migration for existing installations.
+- [x] Keep Scan available episodes scan-only and open the manual dialog from the separate Match episodes action.
+- [x] Add focused regression coverage for migration defaults, path validation, and unchanged list metadata.
+- [x] Run applicable tests and checks; record exact commands and results.
+- [x] Review the final diff and update directly related documentation if needed.
+
+#### Files and implementation notes
+
+- `apps/biyori/src/main/db/schema.ts` and `apps/biyori/drizzle/`: Persisted manual-index marker.
+- `apps/biyori/src/main/track/library.ts`: Targeted scan and safe manual episode indexing.
+- `apps/biyori/src/main/router/app.ts`: Validated manual-match procedure.
+- `apps/biyori/src/main/router/desktop.ts` and `apps/biyori/src/renderer/src/desktop-rpc.ts`: File picker default directory.
+- `apps/biyori/src/renderer/src/components/app/anime-info/item-commands.tsx`: Separate scan and manual-match context-menu actions.
+- `apps/biyori/src/renderer/src/components/anime-list-view.tsx`: Own the dialog outside the context-menu lifecycle.
+
+#### Verification results
+
+- `bun test apps/biyori/src/lib/manual-episode.test.ts apps/biyori/src/lib/schemas/app-settings.test.ts apps/biyori/src/lib/library-folders.test.ts apps/biyori/src/renderer/src/lib/anime-list-filter.test.ts apps/biyori/src/renderer/src/lib/season-order.table.test.ts packages/translations/src/locales.test.ts` -> 41 pass, 0 fail.
+- Scoped `bun biome check -- <changed TS/TSX/declaration/migration metadata files>` -> 13 files checked, clean.
+- `bun run --cwd apps/biyori build:linux` -> passed; generated `apps/biyori/dist/Biyori-1.2.0-linux-x64.AppImage` (125 MB). The build's typecheck initially found and prompted a correction to the test's SQLite instance type; rerunning the build passed. Existing Rollup, Hana Rust, and electron-builder warnings remain.
+- After adding the separate Match episodes action, `bun run --cwd apps/biyori build:linux` was run again at the user's request and passed; the same AppImage was regenerated and verified as an ELF binary.
+- Follow-up after separating the menu actions: the focused six-file test command above -> 41 pass, 0 fail; scoped Biome on `item-commands.tsx`, `anime-list-view.tsx`, and `i18next.d.ts` -> clean. Full Biome still reports existing diagnostics in untouched files.
+- `bun biome check` -> passed; reports existing diagnostics in untouched `apps/biyori/src/lib/library-summary.test.ts` and `apps/biyori/src/renderer/src/components/app/shared/data-table.tsx`.
+- `git diff --check` -> clean.
+- Build and its typechecks were run at the user's request.
+
+#### Blockers
+
+- None.
+
+### FEAT-005 — Use a manually matched episode as a reference for sibling files
+
+- Order: 9
+- Type: feature
+- Status: done
+- Depends on: none
+- Related to: FEAT-004
+- Reported by: user
+- Priority: medium
+- Coordinator: Azalea
+- Workers and write scopes: sequential
+- Worktree/branch: dev-alter-1
+- Parallelization: sequential by default
+
+#### Current behavior and requested outcome
+
+- Current/observed behavior: A manually matched file is indexed, but the scanner still only matches other files against catalog titles. Files from the same anime folder can remain unmatched if their parsed title differs from catalog names.
+- Expected/requested outcome: Use a manually matched file's parsed title as a reference for the anime in its assigned folder, and automatically index sibling files whose filenames can be parsed as episodes of that reference. Run this scan after manual confirmation and keep using the reference in future scans.
+- Reproduction/conditions: Manually match one parseable episode file in an assigned anime folder where sibling filenames use the same release naming pattern but the title does not match the catalog.
+
+#### Diagnosis or design
+
+- Root cause / design notes: Hana already parses a title and episode number from filenames, but `scan_library` resolves the parsed title only against catalog candidate names. Derive temporary title aliases from existing manual episode paths, add them only to the corresponding anime candidate, and restrict aliases to files under that anime's assigned folder. Re-scan that folder after manual indexing. If the reference or sibling filename cannot be parsed, leave it unmatched rather than guessing.
+
+#### Acceptance criteria
+
+- [x] Confirming a manual match scans only that anime's assigned folder and indexes parseable sibling episodes using the reference title.
+- [x] Later scans continue to use existing manual matches as title references.
+- [x] Manual reference aliases are scoped to their assigned anime folder and do not change unrelated anime matching.
+- [x] Existing manual indices remain preserved, and list status/progress/update date are unchanged.
+- [x] Unparseable siblings remain unmatched and do not produce guessed episode numbers.
+
+#### Implementation checklist
+
+- [x] Record the request and inspect the filename parser, scan candidate matching, and manual index path.
+- [x] Add scan-time aliases derived from valid manual episode files, scoped to their assigned anime.
+- [x] Automatically scan the assigned anime folder after a manual match is confirmed.
+- [x] Add focused regression coverage for alias scoping and automatic sibling matching.
+- [x] Update matching documentation and translations for the new automatic behavior.
+- [x] Run focused tests and scoped Biome; record exact commands and results.
+- [x] Review the final diff and update the handoff.
+
+#### Files and implementation notes
+
+- `apps/biyori/src/main/track/library.ts`: Derive reference aliases and scan the selected anime folder after manual indexing.
+- `apps/biyori/src/main/track/match.ts`: Add reference aliases to the selected candidate without mutating cached catalog candidates.
+- `apps/biyori/src/main/track/match.test.ts`: Cover scoped aliases and sibling episode matching.
+- `apps/biyori/src/main/router/app.ts`: Await the manual index plus folder scan procedure.
+- `packages/translations/locales/en.yml`: Explain that confirmation scans the folder using the selected file as a reference.
+- `apps/docs/content/docs/library.mdx`: Document reference-based sibling matching and parser limitations.
+
+#### Verification results
+
+- `bun test apps/biyori/src/main/track/match.test.ts apps/biyori/src/main/track/match-core.test.ts apps/biyori/src/main/track/parse.test.ts apps/biyori/src/lib/manual-episode.test.ts packages/translations/src/locales.test.ts` -> 16 pass, 0 fail.
+- Scoped `bun biome check --write -- ...` and `bun biome check -- ...` on `library.ts`, `match.ts`, and `match.test.ts` -> clean.
+- `bun biome check` -> passed; existing diagnostics remain in untouched `apps/biyori/src/lib/library-summary.test.ts` and `apps/biyori/src/renderer/src/components/app/shared/data-table.tsx`.
+- `bun run --cwd apps/biyori build:linux` -> passed at the user's request; regenerated `apps/biyori/dist/Biyori-1.2.0-linux-x64.AppImage` (125 MB), verified as an ELF binary. Build emitted existing dependency, Hana, and electron-builder warnings.
+- Release preparation: bumped `apps/biyori/package.json` to `1.3.1`; `bun run --cwd apps/biyori build:linux` passed and generated `apps/biyori/dist/Biyori-1.3.1-linux-x64.AppImage`.
+- `git diff --check` -> clean.
+- Build and typechecks were run at the user's request.
+
+#### Blockers
+
+- None.
+
 ## Reorder history
 
 No reorders yet.

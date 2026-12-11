@@ -38,6 +38,11 @@ describe("parseAppSettings torrent filters", () => {
 		expect(parseAppSettings({ sendCrashReports: false }).sendCrashReports).toBe(false);
 	});
 
+	test("restores the persisted on-disk anime filter and defaults old settings to off", () => {
+		expect(parseAppSettings({ animeListOnDiskOnly: true }).animeListOnDiskOnly).toBe(true);
+		expect(parseAppSettings({}).animeListOnDiskOnly).toBe(false);
+	});
+
 	test("falls back when uiZoom is out of range", () => {
 		expect(parseAppSettings({ uiZoom: 200 }).uiZoom).toBe(100);
 	});

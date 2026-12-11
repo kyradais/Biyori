@@ -83,6 +83,7 @@ export const episodeFile = sqliteTable("episode_file", {
 	episode: integer("episode").notNull(),
 	path: text("path").notNull().unique(),
 	size: integer("size").notNull(),
+	manual: integer("manual", { mode: "boolean" }).notNull().default(false),
 	createdAt: text("created_at").notNull(),
 });
 

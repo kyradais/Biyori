@@ -142,6 +142,8 @@ export function AnimeItemCommands({
 	onInformation,
 	onEdit,
 	onDelete,
+	onScanAvailableEpisodes,
+	onMatchEpisodes,
 	showPlayNext = false,
 }: {
 	parts: MenuParts;
@@ -151,6 +153,8 @@ export function AnimeItemCommands({
 	onInformation?: () => void;
 	onEdit?: () => void;
 	onDelete?: () => void;
+	onScanAvailableEpisodes?: (anime: SelectedAnime) => void;
+	onMatchEpisodes?: (anime: SelectedAnime) => void;
 	showPlayNext?: boolean;
 }) {
 	const { Item, Sub, SubTrigger, SubContent, Separator, Shortcut } = parts;
@@ -454,10 +458,26 @@ export function AnimeItemCommands({
 					<Item
 						disabled={disabled}
 						onClick={() => {
-							void scan.mutateAsync();
+							if (!anime) {
+								return;
+							}
+							if (onScanAvailableEpisodes) {
+								onScanAvailableEpisodes(anime);
+							} else {
+								void scan.mutateAsync();
+							}
 						}}>
 						{t("anime.scanAvailable")}
 						<Shortcut>{t("anime.shortcutF5")}</Shortcut>
+					</Item>
+					<Item
+						disabled={disabled || !hasFolder || !onMatchEpisodes}
+						onClick={() => {
+							if (anime) {
+								onMatchEpisodes?.(anime);
+							}
+						}}>
+						{t("anime.matchEpisodes")}
 					</Item>
 					<Separator />
 					<Sub>

@@ -10,8 +10,8 @@ export async function pickLibraryFolderPath(): Promise<string | null> {
 	return normalized.length > 0 ? normalized : null;
 }
 
-export async function pickFilePath(): Promise<string | null> {
-	const { path } = await desktopRpc.request.pickFile({});
+export async function pickFilePath(defaultPath?: string): Promise<string | null> {
+	const { path } = await desktopRpc.request.pickFile(defaultPath ? { defaultPath } : {});
 	const trimmed = path?.trim() ?? "";
 	return trimmed.length > 0 ? trimmed : null;
 }

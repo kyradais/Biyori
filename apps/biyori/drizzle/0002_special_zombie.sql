@@ -1,0 +1,1 @@
+ALTER TABLE `episode_file` ADD `manual` integer DEFAULT false NOT NULL;

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { observable } from "@trpc/server/observable";
@@ -171,10 +172,10 @@ export const desktopRouter = t.router({
 		const path = result.canceled ? null : (result.filePaths[0] ?? null);
 		return { path };
 	}),
-	pickFile: t.procedure.mutation(async ({ ctx }) => {
+	pickFile: t.procedure.input(z.object({ defaultPath: z.string().optional() }).optional()).mutation(async ({ ctx, input }) => {
 		const result = await runFileDialog(ctx.getBrowserWindow(), () =>
 			dialog.showOpenDialog({
-				defaultPath: app.getPath("home"),
+				defaultPath: input?.defaultPath && existsSync(input.defaultPath) ? input.defaultPath : app.getPath("home"),
 				properties: ["openFile"],
 			}),
 		);

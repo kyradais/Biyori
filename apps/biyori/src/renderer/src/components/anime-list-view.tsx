@@ -4,7 +4,7 @@ import { getRouteApi } from "@tanstack/react-router";
 import { type ColumnDef, flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel, type SortingState, useReactTable } from "@tanstack/react-table";
 import type { inferRouterOutputs } from "@trpc/server";
 import { ArrowUpDownIcon, CircleAlertIcon, FilterIcon, HardDriveIcon, LayoutGridIcon, ListIcon, PlayIcon, Rows3Icon } from "lucide-react";
-import { startTransition, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { AiringStatusMark } from "@/components/app/anime/airing-status";
 import { desktopRpc } from "@/desktop-rpc";
 import { formatScore } from "@/lib/anilist-score";
@@ -32,7 +32,10 @@ import {
 	ContextMenuSubTrigger,
 	ContextMenuTrigger,
 } from "@/mainview/components/ui/context-menu";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/mainview/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/mainview/components/ui/dropdown-menu";
+import { Field, FieldError, FieldLabel } from "@/mainview/components/ui/field";
+import { Input } from "@/mainview/components/ui/input";
 import { ScrollArea } from "@/mainview/components/ui/scroll-area";
 import { TableRow } from "@/mainview/components/ui/table";
 import { TableRowsSkeleton } from "@/mainview/components/ui/table-rows-skeleton";
@@ -40,6 +43,7 @@ import { ToggleRadio, ToggleRadioItem } from "@/mainview/components/ui/toggle-ra
 import { useAnilistScoreFormat } from "@/mainview/lib/anilist-score-format";
 import { animeMatchesListFilter, animeTypeLabel } from "@/mainview/lib/anime-list-filter";
 import { formatLocalDateTime, formatTimeAgo } from "@/mainview/lib/format-date";
+import { pickFilePath } from "@/mainview/lib/library-folder";
 import { useListFilterText } from "@/mainview/lib/list-filter";
 import { libraryEpisodeTooltip, listProgressRatio } from "@/mainview/lib/list-progress";
 import { requestAnimeDelete, type SelectedAnime, setOrderedAnimeIds, setSelectedAnime, useSelectedAnime } from "@/mainview/lib/selected-anime";
@@ -314,6 +318,83 @@ function AnimeListViewToggle({ value, onValueChange }: { value: AnimeListViewAs;
 	);
 }
 
+function ManualEpisodeMatchDialog({ anime, onClose }: { anime: SelectedAnime; onClose: () => void }) {
+	const { t } = useTranslation();
+	const [episode, setEpisode] = useState("1");
+	const [filePath, setFilePath] = useState("");
+	const [pickerError, setPickerError] = useState<string | null>(null);
+	const match = trpc.library.matchEpisode.useMutation({ onSuccess: onClose });
+	const episodeNumber = Number(episode);
+	const validEpisode = Number.isSafeInteger(episodeNumber) && episodeNumber > 0;
+
+	async function selectFile(): Promise<void> {
+		setPickerError(null);
+		match.reset();
+		try {
+			const path = await pickFilePath(anime.folder);
+			if (path) {
+				setFilePath(path);
+			}
+		} catch (error) {
+			setPickerError(error instanceof Error ? error.message : t("anime.manualMatch.pickFailed"));
+		}
+	}
+
+	function submit(event: FormEvent<HTMLFormElement>): void {
+		event.preventDefault();
+		if (!validEpisode || !filePath) {
+			return;
+		}
+		match.mutate({ animeId: anime.id, episode: episodeNumber, path: filePath });
+	}
+
+	return (
+		<Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+			<DialogContent className='sm:max-w-md'>
+				<DialogHeader>
+					<DialogTitle>{t("anime.manualMatch.title")}</DialogTitle>
+					<DialogDescription>{t("anime.manualMatch.description", { title: anime.title })}</DialogDescription>
+				</DialogHeader>
+				<form className='flex flex-col gap-4' onSubmit={submit}>
+					<div className='flex items-end gap-2'>
+						<Field className='min-w-0 flex-1'>
+							<FieldLabel htmlFor='manual-episode-number'>{t("anime.manualMatch.episodeNumber")}</FieldLabel>
+							<Input
+								id='manual-episode-number'
+								type='number'
+								min={1}
+								step={1}
+								required
+								value={episode}
+								onChange={(event) => {
+									setEpisode(event.currentTarget.value);
+									match.reset();
+								}}
+							/>
+						</Field>
+						<Button type='button' variant='outline' onClick={() => void selectFile()}>
+							{t("anime.manualMatch.selectFile")}
+						</Button>
+					</div>
+					<Field>
+						<FieldLabel htmlFor='manual-episode-file'>{t("anime.manualMatch.selectedFile")}</FieldLabel>
+						<Input id='manual-episode-file' value={filePath} readOnly placeholder={t("anime.manualMatch.noFileSelected")} title={filePath || undefined} />
+					</Field>
+					<FieldError>{pickerError ?? match.error?.message}</FieldError>
+					<DialogFooter>
+						<Button type='button' variant='outline' onClick={onClose}>
+							{t("common.cancel")}
+						</Button>
+						<Button type='submit' disabled={!filePath || !validEpisode} loading={match.isPending}>
+							{t("anime.manualMatch.confirm")}
+						</Button>
+					</DialogFooter>
+				</form>
+			</DialogContent>
+		</Dialog>
+	);
+}
+
 export function AnimeListView({
 	tab,
 	openAnimeId,
@@ -328,7 +409,8 @@ export function AnimeListView({
 	const listFilter = useListFilterText();
 	const { t } = useTranslation();
 	const facet: Facet = route.useSearch({ select: (search) => search.facet }) ?? "all";
-	const [availableOnDisk, setAvailableOnDisk] = useState(false);
+	const settingsQuery = trpc.settings.get.useQuery();
+	const availableOnDisk = settingsQuery.data?.animeListOnDiskOnly ?? false;
 	const navigate = route.useNavigate();
 	const clauseProps = useListClauses();
 	// must be referentially stable: a new object each render re-runs filtering, whose auto page reset re-renders again (freeze)
@@ -358,7 +440,6 @@ export function AnimeListView({
 			return previousData.filter((row) => row.status === listStatus);
 		},
 	});
-	const settingsQuery = trpc.settings.get.useQuery();
 	const playingId =
 		trpc.media.nowPlaying.useQuery(undefined, {
 			select: (snapshot) => snapshot?.match?.id ?? null,
@@ -369,6 +450,7 @@ export function AnimeListView({
 	const selected = useSelectedAnime();
 	const [sorting, setSorting] = useState<SortingState>(readStoredSort);
 	const [menuRow, setMenuRow] = useState<AnimeRow | null>(null);
+	const [manualMatchAnime, setManualMatchAnime] = useState<SelectedAnime | null>(null);
 	const { columnSizing, onColumnSizingChange, columnOrder, onColumnOrderChange, columnVisibility, onColumnVisibilityChange } = usePersistedTableState("anime-list");
 	const viewAs: AnimeListViewAs = settingsQuery.data?.animeListViewAs ?? "compact";
 	const posters = viewAs === "posters";
@@ -553,6 +635,20 @@ export function AnimeListView({
 		void navigate({ search: (prev) => ({ ...prev, facet: next === "all" ? undefined : next }), replace: true });
 	}
 
+	function scanAnime(anime: SelectedAnime): void {
+		if (!anime.folder) {
+			void scan.mutateAsync();
+			return;
+		}
+		void scan.mutateAsync({ animeId: anime.id });
+	}
+
+	function matchEpisodes(anime: SelectedAnime): void {
+		if (anime.folder) {
+			setManualMatchAnime(anime);
+		}
+	}
+
 	function setViewAs(next: AnimeListViewAs): void {
 		startTransition(() => {
 			const current = utils.settings.get.getData();
@@ -561,6 +657,16 @@ export function AnimeListView({
 			}
 		});
 		void setSettings.mutateAsync({ animeListViewAs: next });
+	}
+
+	function setOnDiskFilter(next: boolean): void {
+		startTransition(() => {
+			const current = utils.settings.get.getData();
+			if (current) {
+				utils.settings.get.setData(undefined, { ...current, animeListOnDiskOnly: next });
+			}
+		});
+		void setSettings.mutateAsync({ animeListOnDiskOnly: next });
 	}
 
 	return (
@@ -612,7 +718,7 @@ export function AnimeListView({
 					variant={availableOnDisk ? "secondary" : "ghost"}
 					aria-label={t("list.onDisk")}
 					aria-pressed={availableOnDisk}
-					onClick={() => setAvailableOnDisk((current) => !current)}>
+					onClick={() => setOnDiskFilter(!availableOnDisk)}>
 					<HardDriveIcon data-icon='inline-start' />
 					{t("list.onDisk")}
 				</Button>
@@ -703,11 +809,14 @@ export function AnimeListView({
 								onDelete={() => {
 									requestAnimeDelete(menuAnime);
 								}}
+								onScanAvailableEpisodes={scanAnime}
+								onMatchEpisodes={matchEpisodes}
 							/>
 						) : null}
 					</ContextMenuContent>
 				</ContextMenu>
 			</div>
+			{manualMatchAnime ? <ManualEpisodeMatchDialog key={manualMatchAnime.id} anime={manualMatchAnime} onClose={() => setManualMatchAnime(null)} /> : null}
 		</div>
 	);
 }

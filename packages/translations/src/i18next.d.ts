@@ -1327,6 +1327,17 @@ declare module "i18next" {
 					searchTorrents: string;
 					edit: string;
 					scanAvailable: string;
+					matchEpisodes: string;
+					manualMatch: {
+						title: string;
+						description: string;
+						episodeNumber: string;
+						selectFile: string;
+						selectedFile: string;
+						noFileSelected: string;
+						confirm: string;
+						pickFailed: string;
+					};
 					playEpisode: string;
 					noLocalEpisodes: string;
 					playNext: string;

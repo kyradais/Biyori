@@ -1,3 +1,4 @@
+import { normalizeTitle } from "@biyori/recognition";
 import { eq } from "drizzle-orm";
 import { parseStoredTitles, titleStrings, titlesFromFallback } from "../../lib/anime-titles";
 import { parseJsonArray } from "../../lib/parse-json-array";
@@ -9,6 +10,39 @@ import { tvPrequelSeasonIndex } from "./series-season";
 
 export type { Candidate } from "./match-core";
 export { matchById, namesFrom, similarParsed, suggestTitles } from "./match-core";
+
+export function withManualTitleAliases(candidates: Candidate[], aliases: Array<{ animeId: number; title: string }>): Candidate[] {
+	if (aliases.length === 0) {
+		return candidates;
+	}
+
+	const namesByAnime = new Map<number, Set<string>>();
+	for (const alias of aliases) {
+		const name = normalizeTitle(alias.title);
+		if (!name) {
+			continue;
+		}
+		const names = namesByAnime.get(alias.animeId) ?? new Set<string>();
+		names.add(name);
+		namesByAnime.set(alias.animeId, names);
+	}
+
+	return candidates.map((candidate) => {
+		const aliasesForAnime = namesByAnime.get(candidate.id);
+		if (!aliasesForAnime) {
+			return candidate;
+		}
+		const names = [...candidate.names];
+		const seen = new Set(names);
+		for (const alias of aliasesForAnime) {
+			if (!seen.has(alias)) {
+				names.push(alias);
+				seen.add(alias);
+			}
+		}
+		return { ...candidate, names };
+	});
+}
 
 export function toHanaCandidates(candidates: Candidate[]) {
 	return candidates.map((candidate) => ({
