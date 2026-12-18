@@ -79,6 +79,11 @@ export function listProgressRatio(watched: number, total: number): number {
 	}).watched;
 }
 
+export function adjustEpisodeProgress(watched: number, delta: -1 | 1, total: number): number {
+	const maxEpisodes = total > 0 ? total : 9999;
+	return Math.min(maxEpisodes, Math.max(0, watched + delta));
+}
+
 export function collapseEpisodeRanges(episodes: number[]): Array<[number, number]> {
 	const sorted = [...episodes].sort((left, right) => left - right);
 	const ranges: Array<[number, number]> = [];

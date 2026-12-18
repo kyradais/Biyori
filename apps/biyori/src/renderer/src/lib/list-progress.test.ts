@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+	adjustEpisodeProgress,
 	collapseEpisodeRanges,
 	estimateEpisodeCount,
 	libraryEpisodeTooltip,
@@ -41,6 +42,18 @@ describe("listProgressLayout", () => {
 
 	test("uses 80 percent when the total cannot be estimated", () => {
 		expect(listProgressRatio(60, 0)).toBe(0.8);
+	});
+});
+
+describe("adjustEpisodeProgress", () => {
+	test("clamps watched progress to valid episode bounds", () => {
+		expect(adjustEpisodeProgress(0, -1, 12)).toBe(0);
+		expect(adjustEpisodeProgress(12, 1, 12)).toBe(12);
+		expect(adjustEpisodeProgress(3, -1, 12)).toBe(2);
+	});
+
+	test("allows progress up to the edit control limit when the total is unknown", () => {
+		expect(adjustEpisodeProgress(9998, 1, 0)).toBe(9999);
 	});
 });
 

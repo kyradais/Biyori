@@ -581,6 +581,66 @@ implemented, validated, reordered, and closed.
 
 - None.
 
+### FEAT-006 — Adjust watched episodes from the anime list progress bar
+
+- Order: 10
+- Type: feature
+- Status: done
+- Depends on: none
+- Related to: none
+- Reported by: user
+- Priority: medium
+- Coordinator: Azalea
+- Workers and write scopes: sequential
+- Worktree/branch: dev-alter-1
+- Parallelization: sequential by default
+
+#### Current behavior and requested outcome
+
+- Current/observed behavior: Episode progress in the compact anime list is read-only and can only be changed through the anime edit form.
+- Expected/requested outcome: On hovering an anime row, show minus and plus controls at the left and right ends of its progress bar. Clicking either control adjusts watched episodes by one and saves immediately, following the existing list-entry save flow.
+- Reproduction/conditions: N/A (feature).
+
+#### Diagnosis or design
+
+- Root cause / design notes: `AnimeListProgress` renders the progress display, and `anilist.saveEntry` already persists list progress with the same invalidation pattern used by the status context menu. Add optional progress callbacks to the display and connect them in the compact list, preserving the current status and other list-entry values.
+
+#### Acceptance criteria
+
+- [x] Minus/plus controls appear on row hover at the respective ends of the progress bar and remain keyboard accessible.
+- [x] Clicking a control decrements/increments watched episodes by one, clamped to zero and the known episode total (or the existing unknown-total limit).
+- [x] Each change optimistically updates the list, saves through `anilist.saveEntry`, refreshes after save, and rolls back/logs on failure.
+- [x] Existing progress display and other list interactions remain unchanged.
+
+#### Implementation checklist
+
+- [x] Record the request and inspect the list progress component and existing save-entry flow.
+- [x] Add hover-revealed controls and connect them to the progress save mutation.
+- [x] Add focused regression coverage for watched-episode clamping; UI interaction is covered by the existing list component behavior rather than a new component harness.
+- [x] Run relevant tests and scoped Biome checks; record exact commands and results.
+- [x] Review the final diff and update the handoff.
+
+#### Files and implementation notes
+
+- `apps/biyori/src/renderer/src/components/app/anime/list-progress.tsx`: render keyboard-accessible hover controls at both ends of the progress track.
+- `apps/biyori/src/renderer/src/components/anime-list-view.tsx`: call `anilist.saveEntry`, optimistically update the active list cache, invalidate on success, and restore/log on failure.
+- `apps/biyori/src/renderer/src/components/app/shared/data-table.tsx`: expose the progress callback and pending state via table metadata.
+- `apps/biyori/src/main/router/app.ts`: include boolean `rewatching` in anime list rows so progress updates preserve list state.
+- `apps/biyori/src/renderer/src/lib/list-progress.ts` and `list-progress.test.ts`: clamp progress at zero and the known episode total (or 9999 for unknown totals), with focused tests.
+
+#### Verification results
+
+- `bun test apps/biyori/src/renderer/src/lib/list-progress.test.ts` -> 16 pass, 0 fail.
+- Scoped `bun biome check --write -- ...` and `bun biome check -- ...` on 6 changed TypeScript files -> no errors; reports the pre-existing unused `AnimatePresence` import warning in `data-table.tsx`.
+- `bun biome check` -> exit 0 across 538 files; reports existing diagnostics in untouched `library-summary.test.ts` and the existing unused import in `data-table.tsx`.
+- `bun run --cwd apps/biyori build:linux` -> passed; generated `apps/biyori/dist/Biyori-1.3.1-linux-x64.AppImage` (130,721,945 bytes; ELF header verified).
+- Release build `bun run --cwd apps/biyori build:linux` -> passed with typechecks; generated `apps/biyori/dist/Biyori-1.3.2-linux-x64.AppImage`.
+- `git diff --check` -> clean.
+
+#### Blockers
+
+- None.
+
 ## Reorder history
 
 No reorders yet.

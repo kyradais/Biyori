@@ -43,9 +43,10 @@ import { ToggleRadio, ToggleRadioItem } from "@/mainview/components/ui/toggle-ra
 import { useAnilistScoreFormat } from "@/mainview/lib/anilist-score-format";
 import { animeMatchesListFilter, animeTypeLabel } from "@/mainview/lib/anime-list-filter";
 import { formatLocalDateTime, formatTimeAgo } from "@/mainview/lib/format-date";
+import { invalidateAnimeQueries } from "@/mainview/lib/invalidate-anime";
 import { pickFilePath } from "@/mainview/lib/library-folder";
 import { useListFilterText } from "@/mainview/lib/list-filter";
-import { libraryEpisodeTooltip, listProgressRatio } from "@/mainview/lib/list-progress";
+import { adjustEpisodeProgress, libraryEpisodeTooltip, listProgressRatio } from "@/mainview/lib/list-progress";
 import { requestAnimeDelete, type SelectedAnime, setOrderedAnimeIds, setSelectedAnime, useSelectedAnime } from "@/mainview/lib/selected-anime";
 import { usePersistedTableState } from "@/mainview/lib/table-column-sizing";
 import { cn } from "@/mainview/lib/utils";
@@ -192,7 +193,7 @@ const columns: ColumnDef<AnimeRow>[] = [
 		header: () => t("list.progress"),
 		size: 180,
 		minSize: 120,
-		cell: ({ row }) => {
+		cell: ({ row, table }) => {
 			const finished = isAiringFinished(row.original.airingStatus);
 			const nextAiring = row.original.nextAiringAt ? formatLocalDateTime(row.original.nextAiringAt) : undefined;
 			return (
@@ -213,6 +214,8 @@ const columns: ColumnDef<AnimeRow>[] = [
 						aired={row.original.lastAiredEpisode}
 						finished={finished}
 						status={(row.original.status as ListStatus) ?? "Currently watching"}
+						onEpisodeChange={(delta) => table.options.meta?.onEpisodeChange?.(row.original, delta)}
+						saving={table.options.meta?.savingEpisodes ?? false}
 					/>
 				</span>
 			);
@@ -444,6 +447,28 @@ export function AnimeListView({
 		trpc.media.nowPlaying.useQuery(undefined, {
 			select: (snapshot) => snapshot?.match?.id ?? null,
 		}).data ?? null;
+	const saveEntry = trpc.anilist.saveEntry.useMutation({
+		onMutate: (variables) => {
+			const progress = variables.progress;
+			if (typeof progress !== "number") {
+				return undefined;
+			}
+			const input = groupedSearch ? {} : { status: listStatus };
+			const previousProgress = utils.anime.list.getData(input)?.find((row) => row.id === variables.animeId)?.episodesWatched;
+			utils.anime.list.setData(input, (rows) => rows?.map((row) => (row.id === variables.animeId ? { ...row, episodesWatched: progress } : row)));
+			return { input, previousProgress };
+		},
+		onSuccess: (_data, variables) => {
+			void invalidateAnimeQueries(utils, "entrySaved", variables.animeId);
+		},
+		onError: (error, variables, context) => {
+			if (context?.previousProgress !== undefined) {
+				const { input, previousProgress } = context;
+				utils.anime.list.setData(input, (rows) => rows?.map((row) => (row.id === variables.animeId ? { ...row, episodesWatched: previousProgress } : row)));
+			}
+			log.error("Could not update watched episodes", error);
+		},
+	});
 	const scan = trpc.library.scan.useMutation();
 	const playNext = trpc.library.playNext.useMutation();
 	const playRandom = trpc.library.playRandom.useMutation();
@@ -478,7 +503,11 @@ export function AnimeListView({
 		onColumnOrderChange,
 		onColumnVisibilityChange,
 		state: { sorting, globalFilter, columnSizing, columnOrder, columnVisibility },
-		meta: { playingId },
+		meta: {
+			playingId,
+			onEpisodeChange: changeWatchedEpisodes,
+			savingEpisodes: saveEntry.isPending,
+		},
 	});
 	const tableRef = useRef(table);
 	tableRef.current = table;
@@ -643,6 +672,20 @@ export function AnimeListView({
 		void scan.mutateAsync({ animeId: anime.id });
 	}
 
+	function changeWatchedEpisodes(row: AnimeRow, delta: -1 | 1): void {
+		const progress = adjustEpisodeProgress(row.episodesWatched, delta, row.episodes);
+		if (progress === row.episodesWatched) {
+			return;
+		}
+		saveEntry.mutate({
+			animeId: row.id,
+			status: rowListStatus(row, statusFallback),
+			progress,
+			notes: row.notes ?? "",
+			rewatching: row.rewatching,
+		});
+	}
+
 	function matchEpisodes(anime: SelectedAnime): void {
 		if (anime.folder) {
 			setManualMatchAnime(anime);
@@ -770,7 +813,7 @@ export function AnimeListView({
 											data-state={selected?.id === row.original.id ? "selected" : undefined}
 											data-playing={row.original.id === playingId ? "true" : undefined}
 											className={cn(
-												"cursor-pointer data-stripe:bg-muted/25",
+												"group cursor-pointer data-stripe:bg-muted/25",
 												row.original.id === playingId
 													? "bg-list-playing text-list-playing-foreground data-stripe:bg-list-playing hover:bg-list-playing data-[state=selected]:bg-list-playing"
 													: null,

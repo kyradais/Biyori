@@ -241,6 +241,7 @@ export const appRouter = trpc.router({
 					genres: anime.genres,
 					tags: anime.tags,
 					episodesWatched: listEntry.episodesWatched,
+					rewatching: listEntry.rewatching,
 					score: listEntry.score,
 					started: listEntry.started,
 					completed: listEntry.completed,
@@ -267,6 +268,7 @@ export const appRouter = trpc.router({
 				return {
 					...rest,
 					isAdult: rest.isAdult === 1,
+					rewatching: rest.rewatching === 1,
 					title: displayTitleFromRow(rest.title, titles, language),
 					titles: parseStoredTitles(titles) ?? titlesFromFallback(rest.title),
 					libraryEpisodes,
