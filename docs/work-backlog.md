@@ -635,6 +635,7 @@ implemented, validated, reordered, and closed.
 - `bun biome check` -> exit 0 across 538 files; reports existing diagnostics in untouched `library-summary.test.ts` and the existing unused import in `data-table.tsx`.
 - `bun run --cwd apps/biyori build:linux` -> passed; generated `apps/biyori/dist/Biyori-1.3.1-linux-x64.AppImage` (130,721,945 bytes; ELF header verified).
 - Release build `bun run --cwd apps/biyori build:linux` -> passed with typechecks; generated `apps/biyori/dist/Biyori-1.3.2-linux-x64.AppImage`.
+- Release commit `afe2efd` (`feat(anime-list): add quick progress controls`) and annotated tag `v1.3.2` were pushed to `origin/dev-alter-1` and `origin`; remote refs verified at the release commit.
 - `git diff --check` -> clean.
 
 #### Blockers

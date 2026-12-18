@@ -7,7 +7,7 @@ verifies it against the worktree and user request.
 Use `idle` when no work is being handed off, `active` when another agent must
 continue unfinished work, and `complete` when the task is finished.
 
-**Status:** active
+**Status:** complete
 
 ## Task and acceptance criteria
 
@@ -24,7 +24,7 @@ continue unfinished work, and `complete` when the task is finished.
 - Coordinator: Azalea
 - Workers and owned paths: None
 - Worktree/branch: dev-alter-1
-- Integration status: Feature complete; release build and publication in progress.
+- Integration status: Complete; feature, build, commit, tag, and push verified.
 
 ## Progress
 
@@ -34,6 +34,8 @@ continue unfinished work, and `complete` when the task is finished.
 - Added `rewatching` as a boolean in list query rows and table metadata for the progress callback/pending state.
 - Added focused boundary tests for zero, known episode totals, and the unknown-total 9999 limit.
 - Bumped `apps/biyori/package.json` to 1.3.2. `.env.local` is not part of the changes.
+- Committed as `afe2efd` and pushed to `origin/dev-alter-1`; annotated tag `v1.3.2` points to the same commit and was pushed to origin.
+- AppImage artifact: `apps/biyori/dist/Biyori-1.3.2-linux-x64.AppImage` (130,721,963 bytes; ELF header verified).
 
 ## Changed files for this task
 
@@ -59,6 +61,7 @@ continue unfinished work, and `complete` when the task is finished.
 - Scoped `bun biome check --write -- ...` and `bun biome check -- ...` on 6 changed TypeScript files -> no errors; reports the pre-existing unused `AnimatePresence` import warning in `data-table.tsx`.
 - `bun biome check` -> exit 0 across 538 files; existing diagnostics remain in `library-summary.test.ts` and `data-table.tsx`.
 - `bun run --cwd apps/biyori build:linux` -> passed with typechecks; generated `apps/biyori/dist/Biyori-1.3.2-linux-x64.AppImage`. Warnings were existing Vite, Rust dead-code, and electron-builder desktopName notices.
+- Commit pre-push typecheck hook passed for Biyori and workspace packages; branch and tag remote refs resolve to `afe2efd7b30642ea304fd6d30d5741ee6b87d35e`.
 - `git diff --check` -> clean.
 
 ## Blockers
@@ -68,10 +71,9 @@ continue unfinished work, and `complete` when the task is finished.
 ## Git and worktree state
 
 - Branch: dev-alter-1.
-- Branch: dev-alter-1.
-- FEAT-006 implementation is complete; v1.3.2 release is in progress.
+- Branch: dev-alter-1, synchronized with origin.
+- Release commit: `afe2efd`; tag: `v1.3.2`.
 
 ## Next actions
 
-- Verify the AppImage output and final staged paths.
-- Commit with Conventional Commit + co-author trailer, create annotated v1.3.2 tag, push branch and tag, and verify remote refs.
+- None.
