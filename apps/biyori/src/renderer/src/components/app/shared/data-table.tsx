@@ -23,6 +23,7 @@ declare module "@tanstack/react-table" {
 	interface TableMeta<TData> {
 		playingId?: number | null;
 		onEpisodeChange?: (row: TData, delta: -1 | 1) => void;
+		onScoreChange?: (row: TData, score: number) => void;
 		savingEpisodes?: boolean;
 	}
 }

@@ -11,11 +11,14 @@ continue unfinished work, and `complete` when the task is finished.
 
 ## Task and acceptance criteria
 
-- Task: FEAT-006 release — ship the anime-list progress controls as version 1.3.2.
-- Criteria: Build the v1.3.2 Linux AppImage, commit the feature and release version, then push the branch and release tag.
+- Task: BUG-007 — close the score dropdown after selecting a value.
+- Criteria: A score selection closes the dropdown immediately, still saves the value, and does not open the anime details form.
 
 ## Backlog items
 
+- BUG-007 complete.
+- BUG-006 complete.
+- BUG-005 and FEAT-007 complete.
 - FEAT-006 complete.
 - FEAT-005, FEAT-004, and FEAT-003 complete.
 
@@ -24,45 +27,38 @@ continue unfinished work, and `complete` when the task is finished.
 - Coordinator: Azalea
 - Workers and owned paths: None
 - Worktree/branch: dev-alter-1
-- Integration status: Complete; feature, build, commit, tag, and push verified.
+- Integration status: Complete; sequential implementation by coordinator.
 
 ## Progress
 
-- Read repository rules, backlog, existing list progress UI, and current save-entry flow.
-- Worktree was clean before beginning FEAT-006. Added FEAT-006 to the backlog.
-- Implemented hover-revealed minus/plus controls in the compact list. Clicks optimistically adjust progress, preserve status/notes/rewatching, save through `anilist.saveEntry`, invalidate list data on success, and restore/log on failure.
-- Added `rewatching` as a boolean in list query rows and table metadata for the progress callback/pending state.
-- Added focused boundary tests for zero, known episode totals, and the unknown-total 9999 limit.
-- Bumped `apps/biyori/package.json` to 1.3.2. `.env.local` is not part of the changes.
-- Committed as `afe2efd` and pushed to `origin/dev-alter-1`; annotated tag `v1.3.2` points to the same commit and was pushed to origin.
-- AppImage artifact: `apps/biyori/dist/Biyori-1.3.2-linux-x64.AppImage` (130,721,963 bytes; ELF header verified).
+- The v1.3.3 score dropdown and BUG-006 propagation fix are already present in the worktree.
+- Controlled the score dropdown's open state in `ListUserScoreCell` and close it on option clicks.
+- Kept score saving and row-click propagation protection unchanged.
+- User requested publication of the v1.3.3 changes by commit, branch push, and release tag.
 
 ## Changed files for this task
 
 - apps/biyori/src/renderer/src/components/anime-list-view.tsx
 - apps/biyori/src/renderer/src/components/app/anime/list-progress.tsx
 - apps/biyori/src/renderer/src/components/app/shared/data-table.tsx
-- apps/biyori/src/main/router/app.ts
-- apps/biyori/src/renderer/src/lib/list-progress.ts
-- apps/biyori/src/renderer/src/lib/list-progress.test.ts
-- apps/biyori/package.json (version 1.3.2)
+- apps/biyori/package.json (version 1.3.3)
 - docs/work-backlog.md
+- docs/agent-handoff.md
 
 ## Decisions and constraints
 
-- Use the existing `anilist.saveEntry` mutation and invalidate anime list data on success.
-- Preserve the row's current list status, notes, and rewatching state.
-- Clamp decrement at zero and increment at the known total; when episode total is unknown use the existing edit control limit.
-- For this release, commit only the listed feature files, docs, and `apps/biyori/package.json`; include the required Copilot co-author trailer.
+- Use the existing `anilist.saveEntry` mutation and invalidation/rollback behavior.
+- Preserve status, progress, notes, and rewatching when changing score; map UI score 0 to `null`.
+- Release target is version 1.3.3, per user request. `.env.local` is not a commit candidate.
 
 ## Validation
 
 - `bun test apps/biyori/src/renderer/src/lib/list-progress.test.ts` -> 16 pass, 0 fail.
-- Scoped `bun biome check --write -- ...` and `bun biome check -- ...` on 6 changed TypeScript files -> no errors; reports the pre-existing unused `AnimatePresence` import warning in `data-table.tsx`.
-- `bun biome check` -> exit 0 across 538 files; existing diagnostics remain in `library-summary.test.ts` and `data-table.tsx`.
-- `bun run --cwd apps/biyori build:linux` -> passed with typechecks; generated `apps/biyori/dist/Biyori-1.3.2-linux-x64.AppImage`. Warnings were existing Vite, Rust dead-code, and electron-builder desktopName notices.
-- Commit pre-push typecheck hook passed for Biyori and workspace packages; branch and tag remote refs resolve to `afe2efd7b30642ea304fd6d30d5741ee6b87d35e`.
+- `bun biome check --write -- apps/biyori/src/renderer/src/components/anime-list-view.tsx` and scoped recheck -> clean.
+- `bun biome check` -> passed; existing warning in `data-table.tsx` and infos in `library-summary.test.ts` remain unrelated.
+- `bun run --cwd apps/biyori build:linux` -> passed, including typechecks; rebuilt `apps/biyori/dist/Biyori-1.3.3-linux-x64.AppImage` (130,721,918 bytes; ELF header verified).
 - `git diff --check` -> clean.
+- No renderer interaction-test harness exists in app tests; no suitable automated test applies to this UI-only state change.
 
 ## Blockers
 
@@ -71,8 +67,8 @@ continue unfinished work, and `complete` when the task is finished.
 ## Git and worktree state
 
 - Branch: dev-alter-1.
-- Branch: dev-alter-1, synchronized with origin.
-- Release commit: `afe2efd`; tag: `v1.3.2`.
+- User requested commit, branch push, and tag `v1.3.3`; `.env.local` is not part of this release.
+- AppImage: `apps/biyori/dist/Biyori-1.3.3-linux-x64.AppImage`.
 
 ## Next actions
 

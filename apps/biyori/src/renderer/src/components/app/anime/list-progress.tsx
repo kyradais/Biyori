@@ -50,7 +50,7 @@ export function AnimeListProgress({ watched, total, available, aired, finished, 
 				size='icon'
 				aria-label={t("anime.oneEpisodeBack")}
 				disabled={saving || watched <= 0}
-				className='pointer-events-none size-4 shrink-0 rounded-sm p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100'
+				className='pointer-events-none size-4 shrink-0 rounded-sm p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 disabled:!opacity-0 group-hover:disabled:!opacity-50 group-focus-within:disabled:!opacity-50'
 				onClick={(event) => {
 					event.stopPropagation();
 					onEpisodeChange(-1);
@@ -80,7 +80,7 @@ export function AnimeListProgress({ watched, total, available, aired, finished, 
 				size='icon'
 				aria-label={t("anime.oneEpisodeForward")}
 				disabled={saving || watched >= maxEpisodes}
-				className='pointer-events-none size-4 shrink-0 rounded-sm p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100'
+				className='pointer-events-none size-4 shrink-0 rounded-sm p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 disabled:!opacity-0 group-hover:disabled:!opacity-50 group-focus-within:disabled:!opacity-50'
 				onClick={(event) => {
 					event.stopPropagation();
 					onEpisodeChange(1);

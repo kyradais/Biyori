@@ -3,7 +3,7 @@ import { t, useTranslation } from "@biyori/translations/react";
 import { getRouteApi } from "@tanstack/react-router";
 import { type ColumnDef, flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel, type SortingState, useReactTable } from "@tanstack/react-table";
 import type { inferRouterOutputs } from "@trpc/server";
-import { ArrowUpDownIcon, CircleAlertIcon, FilterIcon, HardDriveIcon, LayoutGridIcon, ListIcon, PlayIcon, Rows3Icon } from "lucide-react";
+import { ArrowUpDownIcon, ChevronDownIcon, CircleAlertIcon, FilterIcon, HardDriveIcon, LayoutGridIcon, ListIcon, PlayIcon, Rows3Icon } from "lucide-react";
 import { type FormEvent, startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { AiringStatusMark } from "@/components/app/anime/airing-status";
 import { desktopRpc } from "@/desktop-rpc";
@@ -55,6 +55,7 @@ import type { AppRouter } from "@/shared/app-router";
 import { ANIME_LIST_SEARCH_TAB, type AnimeListTab, type ListStatus, listStatusSchema } from "@/shared/list";
 
 const tabs = listStatusSchema.options;
+const SCORE_OPTIONS = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100] as const;
 const route = getRouteApi("/app/anime-list");
 
 const FACETS = ["all", "airing", "next", "behind"] as const;
@@ -131,10 +132,53 @@ function isAiringFinished(status: string | null | undefined): boolean {
 	return status === "Finished airing" || status === "Finished" || status === "Cancelled";
 }
 
-function ListUserScoreCell({ score }: { score: number | null | undefined }) {
+function ListUserScoreCell({ score, onScoreChange, saving }: { score: number | null | undefined; onScoreChange: (score: number) => void; saving: boolean }) {
+	const { t } = useTranslation();
 	const format = useAnilistScoreFormat();
 	const text = formatScore(score, format);
-	return <span className={cn("text-right tabular-nums", score ? undefined : "text-muted-foreground")}>{text}</span>;
+	const [scoreMenuOpen, setScoreMenuOpen] = useState(false);
+	return (
+		<div className='group/score flex w-full items-center gap-1'>
+			<span className={cn("min-w-0 flex-1 text-right tabular-nums", score ? undefined : "text-muted-foreground")}>{text}</span>
+			<DropdownMenu open={scoreMenuOpen} onOpenChange={setScoreMenuOpen}>
+				<DropdownMenuTrigger
+					render={
+						<Button
+							type='button'
+							variant='ghost'
+							size='icon-xs'
+							aria-label={t("anime.score")}
+							disabled={saving}
+							className='pointer-events-none opacity-0 transition-opacity group-hover/score:pointer-events-auto group-hover/score:opacity-100 group-focus-within/score:pointer-events-auto group-focus-within/score:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 disabled:!opacity-0 group-hover/score:disabled:!opacity-50 group-focus-within/score:disabled:!opacity-50'
+							onClick={(event) => event.stopPropagation()}
+						/>
+					}>
+					<ChevronDownIcon className='size-3' />
+				</DropdownMenuTrigger>
+				<DropdownMenuContent
+					align='end'
+					onClick={(event) => {
+						event.stopPropagation();
+						setScoreMenuOpen(false);
+					}}>
+					<DropdownMenuRadioGroup
+						value={String(score ?? 0)}
+						onValueChange={(value) => {
+							const nextScore = SCORE_OPTIONS.find((option) => String(option) === value);
+							if (nextScore !== undefined) {
+								onScoreChange(nextScore);
+							}
+						}}>
+						{SCORE_OPTIONS.map((option) => (
+							<DropdownMenuRadioItem key={option} value={String(option)}>
+								{option}
+							</DropdownMenuRadioItem>
+						))}
+					</DropdownMenuRadioGroup>
+				</DropdownMenuContent>
+			</DropdownMenu>
+		</div>
+	);
 }
 
 function PlayingOrAiringCell({ playing, status }: { playing: boolean; status: string | null | undefined }) {
@@ -248,7 +292,13 @@ const columns: ColumnDef<AnimeRow>[] = [
 	{
 		accessorKey: "score",
 		header: () => t("list.score"),
-		cell: ({ row }) => <ListUserScoreCell score={row.original.score} />,
+		cell: ({ row, table }) => (
+			<ListUserScoreCell
+				score={row.original.score}
+				onScoreChange={(score) => table.options.meta?.onScoreChange?.(row.original, score)}
+				saving={table.options.meta?.savingEpisodes ?? false}
+			/>
+		),
 	},
 	{
 		accessorKey: "averageScore",
@@ -454,19 +504,25 @@ export function AnimeListView({
 				return undefined;
 			}
 			const input = groupedSearch ? {} : { status: listStatus };
-			const previousProgress = utils.anime.list.getData(input)?.find((row) => row.id === variables.animeId)?.episodesWatched;
-			utils.anime.list.setData(input, (rows) => rows?.map((row) => (row.id === variables.animeId ? { ...row, episodesWatched: progress } : row)));
-			return { input, previousProgress };
+			const previous = utils.anime.list.getData(input)?.find((row) => row.id === variables.animeId);
+			const score = variables.score;
+			const scoreUpdate = score === null || typeof score === "number" ? { score: typeof score === "number" && score > 0 ? score : null } : {};
+			utils.anime.list.setData(input, (rows) => rows?.map((row) => (row.id === variables.animeId ? { ...row, episodesWatched: progress, ...scoreUpdate } : row)));
+			return { input, previousProgress: previous?.episodesWatched, previousScore: previous?.score };
 		},
 		onSuccess: (_data, variables) => {
 			void invalidateAnimeQueries(utils, "entrySaved", variables.animeId);
 		},
 		onError: (error, variables, context) => {
 			if (context?.previousProgress !== undefined) {
-				const { input, previousProgress } = context;
-				utils.anime.list.setData(input, (rows) => rows?.map((row) => (row.id === variables.animeId ? { ...row, episodesWatched: previousProgress } : row)));
+				const { input, previousProgress, previousScore } = context;
+				utils.anime.list.setData(input, (rows) =>
+					rows?.map((row) =>
+						row.id === variables.animeId ? { ...row, episodesWatched: previousProgress, ...(previousScore !== undefined ? { score: previousScore } : {}) } : row,
+					),
+				);
 			}
-			log.error("Could not update watched episodes", error);
+			log.error("Could not save anime list entry", error);
 		},
 	});
 	const scan = trpc.library.scan.useMutation();
@@ -506,6 +562,7 @@ export function AnimeListView({
 		meta: {
 			playingId,
 			onEpisodeChange: changeWatchedEpisodes,
+			onScoreChange: changeAnimeScore,
 			savingEpisodes: saveEntry.isPending,
 		},
 	});
@@ -683,6 +740,17 @@ export function AnimeListView({
 			progress,
 			notes: row.notes ?? "",
 			rewatching: row.rewatching,
+		});
+	}
+
+	function changeAnimeScore(row: AnimeRow, score: number): void {
+		saveEntry.mutate({
+			animeId: row.id,
+			status: rowListStatus(row, statusFallback),
+			progress: row.episodesWatched,
+			notes: row.notes ?? "",
+			rewatching: row.rewatching,
+			score: score === 0 ? null : score,
 		});
 	}
 

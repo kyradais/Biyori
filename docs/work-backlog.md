@@ -642,6 +642,218 @@ implemented, validated, reordered, and closed.
 
 - None.
 
+### BUG-005 — Keep disabled progress controls hidden until hover
+
+- Order: 11
+- Type: bug
+- Status: done
+- Depends on: none
+- Related to: FEAT-006
+- Reported by: user
+- Priority: medium
+- Coordinator: Azalea
+- Workers and write scopes: sequential
+- Worktree/branch: dev-alter-1
+- Parallelization: sequential by default
+
+#### Current behavior and requested outcome
+
+- Current/observed behavior: The minus control remains visible on anime with zero watched episodes when the row is not hovered.
+- Expected/requested outcome: The disabled minus control remains hidden until hover/focus, then is visible in its disabled state.
+- Reproduction/conditions: In the compact anime list, view a row with zero episodes watched without hovering over it.
+
+#### Diagnosis or design
+
+- Root cause / design notes: The shared Button styles apply `disabled:opacity-50`, overriding the hidden control's `opacity-0`. Add a disabled-hidden rule and show disabled opacity only while the row is hovered/focused.
+
+#### Acceptance criteria
+
+- [x] Minus remains fully hidden while its row is not hovered or focused, including when disabled at zero progress.
+- [x] Hover/focus reveals the minus control, and it remains disabled at zero.
+- [x] The plus control retains its existing hover behavior.
+
+#### Implementation checklist
+
+- [x] Record the report and confirm the Button disabled style interaction.
+- [x] Override disabled opacity only for the hidden-until-hover progress controls.
+- [x] Run the build and inspect the resulting styles; record exact verification.
+- [x] Review the final diff and update the handoff.
+
+#### Files and implementation notes
+
+- `apps/biyori/src/renderer/src/components/app/anime/list-progress.tsx`: ensure disabled styles do not reveal controls outside hover/focus.
+
+#### Verification results
+
+- `bun run --cwd apps/biyori build:linux` -> passed; the generated production CSS contains the hidden-disabled and hover-disabled selectors.
+- `git diff --check` -> clean.
+
+#### Blockers
+
+- None.
+
+### FEAT-007 — Set anime score from a compact list dropdown
+
+- Order: 12
+- Type: feature
+- Status: done
+- Depends on: none
+- Related to: none
+- Reported by: user
+- Priority: medium
+- Coordinator: Azalea
+- Workers and write scopes: sequential
+- Worktree/branch: dev-alter-1
+- Parallelization: sequential by default
+
+#### Current behavior and requested outcome
+
+- Current/observed behavior: The Score column displays the score without a quick edit control.
+- Expected/requested outcome: Hovering a score cell reveals a dropdown trigger on its right edge. Selecting 0, 10, 20, 30, 40, 50, 60, 70, 80, 90, or 100 immediately updates and saves the anime score.
+- Reproduction/conditions: N/A (feature).
+
+#### Diagnosis or design
+
+- Root cause / design notes: The list already saves entries with `anilist.saveEntry`; add a compact `DropdownMenuRadioGroup` to the Score cell and pass the chosen value through that mutation, preserving the remaining list entry fields.
+
+#### Acceptance criteria
+
+- [x] Score-cell hover reveals a keyboard-accessible dropdown trigger on the right.
+- [x] Menu contains precisely 0, 10, 20, 30, 40, 50, 60, 70, 80, 90, and 100.
+- [x] Selecting an option immediately saves it; 0 represents clearing the score, consistent with the existing schema.
+- [x] Other list-entry fields and existing score formatting remain unchanged; save failure restores the previous display and is logged.
+
+#### Implementation checklist
+
+- [x] Record the request and inspect the Score cell, list-entry mutation, and score schema.
+- [x] Add hover-revealed score selection and connect it to immediate saving.
+- [x] UI interaction uses existing dropdown and mutation primitives; selected values come from the requested fixed menu, so no additional UI harness or constant-only test was added.
+- [x] Run focused tests, scoped Biome, and the release build; record exact results.
+- [x] Review the combined diff and update the handoff.
+
+#### Files and implementation notes
+
+- `apps/biyori/src/renderer/src/components/anime-list-view.tsx`: add score dropdown, pass row score updates through `anilist.saveEntry`, optimistically update and restore the cache on errors.
+- `apps/biyori/src/renderer/src/components/app/anime/list-progress.tsx`: keep disabled progress controls hidden except while hovered/focused.
+- `apps/biyori/src/renderer/src/components/app/shared/data-table.tsx`: expose the score callback through table metadata.
+- `apps/biyori/package.json`: bump version to 1.3.3.
+
+#### Verification results
+
+- `bun test apps/biyori/src/renderer/src/lib/list-progress.test.ts` -> 16 pass, 0 fail.
+- Scoped `bun biome check --write -- ...` and `bun biome check -- ...` on 4 changed TS/JSON files -> no errors; reports the pre-existing unused `AnimatePresence` import warning in `data-table.tsx`.
+- `bun run --cwd apps/biyori build:linux` -> passed, including typechecks; generated `apps/biyori/dist/Biyori-1.3.3-linux-x64.AppImage`.
+- Compiled CSS verification -> hidden-disabled progress rule, hovered disabled rule, and score-cell hover trigger selectors are present.
+- `git diff --check` -> clean.
+
+#### Blockers
+
+- None.
+
+### BUG-006 — Prevent score selection from opening anime details
+
+- Order: 13
+- Type: bug
+- Status: done
+- Depends on: none
+- Related to: FEAT-007
+- Reported by: user
+- Priority: medium
+- Coordinator: Azalea
+- Workers and write scopes: sequential
+- Worktree/branch: dev-alter-1
+- Parallelization: sequential by default
+
+#### Current behavior and requested outcome
+
+- Current/observed behavior: Selecting a score from the Score column dropdown also opens the anime information form.
+- Expected/requested outcome: Selecting a score saves the value without opening the anime form.
+- Reproduction/conditions: Open a Score cell dropdown and select a score.
+
+#### Diagnosis or design
+
+- Root cause / design notes: The menu is rendered in a portal under the row's React tree. Its selection click can propagate to the row's `onClick`, which opens anime information. Stop click propagation at the score menu content while retaining the existing trigger protection.
+
+#### Acceptance criteria
+
+- [x] Selecting any score does not open the anime details form.
+- [x] Score saves immediately and the dropdown behaves normally.
+- [x] Clicking elsewhere on an anime row still opens its information as before.
+
+#### Implementation checklist
+
+- [x] Record the report and trace score menu selection and row click handling.
+- [x] Stop score menu clicks before they reach the anime row click handler.
+- [x] Run focused validation and rebuild the v1.3.3 AppImage.
+- [x] Review the final diff and update the handoff.
+
+#### Files and implementation notes
+
+- `apps/biyori/src/renderer/src/components/anime-list-view.tsx`: stop propagation from score dropdown selection to the enclosing row.
+
+#### Verification results
+
+- `bun test apps/biyori/src/renderer/src/lib/list-progress.test.ts` -> 16 pass, 0 fail.
+- Scoped `bun biome check --write -- ...` and `bun biome check -- ...` on `anime-list-view.tsx` -> clean.
+- `bun run --cwd apps/biyori build:linux` -> passed with typechecks; rebuilt `apps/biyori/dist/Biyori-1.3.3-linux-x64.AppImage` (130,721,926 bytes; ELF header verified).
+- `git diff --check` -> clean.
+
+#### Blockers
+
+- None.
+
+### BUG-007 — Close score dropdown after selecting a value
+
+- Order: 14
+- Type: bug
+- Status: done
+- Depends on: none
+- Related to: FEAT-007, BUG-006
+- Reported by: user
+- Priority: minor
+- Coordinator: Azalea
+- Workers and write scopes: sequential
+- Worktree/branch: dev-alter-1
+- Parallelization: sequential by default
+
+#### Current behavior and requested outcome
+
+- Current/observed behavior: The score dropdown remains open after the user selects a score.
+- Expected/requested outcome: Selecting a score closes the dropdown immediately while retaining the existing save behavior.
+- Reproduction/conditions: Open a Score cell dropdown and select a score.
+
+#### Diagnosis or design
+
+- Root cause / design notes: The score dropdown does not explicitly control its open state. Control this menu's open state and close it when an option is clicked, without changing the existing score mutation or row-click propagation protection.
+
+#### Acceptance criteria
+
+- [x] Selecting any score closes the dropdown immediately.
+- [x] The chosen score still saves immediately and does not open the anime details form.
+
+#### Implementation checklist
+
+- [x] Record the report and inspect the score dropdown and existing event handling.
+- [x] Control the score dropdown open state and close it on option click.
+- [x] Run scoped and full Biome checks plus diff validation; record why an interaction test is not applicable.
+- [x] Review the final diff and update the handoff.
+
+#### Files and implementation notes
+
+- `apps/biyori/src/renderer/src/components/anime-list-view.tsx`: update only the score dropdown's open state and option-click behavior.
+
+#### Verification results
+
+- `bun biome check --write -- apps/biyori/src/renderer/src/components/anime-list-view.tsx` -> clean.
+- `bun biome check -- apps/biyori/src/renderer/src/components/anime-list-view.tsx` -> clean.
+- `bun biome check` -> passed; existing warning in `data-table.tsx` and infos in `library-summary.test.ts` remain unrelated.
+- `git diff --check` -> clean.
+- No renderer interaction-test harness exists in the app tests; no suitable automated interaction test applies to this UI-only state change.
+
+#### Blockers
+
+- None.
+
 ## Reorder history
 
 No reorders yet.
